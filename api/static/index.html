@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Germany Real Estate ML</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #161a22;
+    --panel-2: #1d222c;
+    --border: #2a3140;
+    --text: #e6e9ef;
+    --muted: #9aa3b2;
+    --accent: #6aa9ff;
+    --good: #4ade80;
+    --bad: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  header { padding: 24px 32px; border-bottom: 1px solid var(--border); }
+  header h1 { margin: 0 0 4px; font-size: 22px; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  main { padding: 24px 32px; max-width: 1280px; margin: 0 auto; }
+  .picker { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; margin-bottom: 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .picker label { color: var(--muted); font-size: 14px; }
+  .picker select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; min-width: 360px; font-size: 14px; }
+  .picker .actuals { color: var(--muted); font-size: 13px; margin-left: auto; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+  .card h2 { margin: 0 0 4px; font-size: 16px; }
+  .card .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-bottom: 16px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12px; color: var(--muted); }
+  .field input[type="number"], .field select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 13px; }
+  .field.checkbox { flex-direction: row; align-items: center; gap: 8px; padding-top: 16px; }
+  .field.checkbox input { width: 16px; height: 16px; }
+  .field.checkbox label { font-size: 13px; color: var(--text); }
+  button { background: var(--accent); color: #0f1115; border: 0; border-radius: 6px; padding: 10px 16px; font-weight: 600; font-size: 14px; cursor: pointer; }
+  button:hover { filter: brightness(1.1); }
+  .result { margin-top: 14px; padding: 12px 14px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; font-size: 14px; min-height: 22px; }
+  .result .pred { font-size: 22px; font-weight: 600; }
+  .result .actual { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .result .good { color: var(--good); }
+  .result .bad { color: var(--bad); }
+  .perf { color: var(--muted); font-size: 12px; margin-top: 18px; }
+  details.report { margin-top: 14px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px; }
+  details.report summary { cursor: pointer; color: var(--muted); font-size: 13px; user-select: none; }
+  details.report[open] summary { color: var(--text); margin-bottom: 10px; }
+  .metrics-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 14px; font-size: 13px; }
+  .metrics-grid .k { color: var(--muted); }
+  .metrics-grid .v { color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
+  table.cm { border-collapse: collapse; margin-top: 12px; font-size: 12px; }
+  table.cm th, table.cm td { border: 1px solid var(--border); padding: 6px 10px; text-align: center; }
+  table.cm th { color: var(--muted); font-weight: 500; background: var(--panel); }
+  table.cm td.diag { color: var(--good); font-weight: 600; }
+  table.cm td.off { color: var(--bad); }
+  table.report { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }
+  table.report th, table.report td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: right; font-variant-numeric: tabular-nums; }
+  table.report th:first-child, table.report td:first-child { text-align: left; color: var(--muted); }
+  table.report thead th { color: var(--muted); font-weight: 500; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Germany Real Estate ML — live demo</h1>
+  <p>Two scikit-learn pipelines: Gradient Boosting (lift presence) + XGBoost (base rent in EUR). Trained on ~202k cleaned rows from a Kaggle German rentals dataset.</p>
+</header>
+<main>
+  <div class="picker">
+    <label for="example_picker">Load real example:</label>
+    <select id="example_picker"><option value="">— select —</option></select>
+    <span class="actuals" id="actuals_summary"></span>
+  </div>
+
+  <div class="grid">
+    <!-- LIFT -->
+    <div class="card">
+      <h2>Has elevator? (Lift classifier)</h2>
+      <div class="sub">Gradient Boosting · test acc <span id="lift_acc">…</span></div>
+      <form id="lift_form">
+        <div class="row">
+          <div class="field"><label>Living space (m²)</label><input type="number" step="any" name="livingSpace" /></div>
+          <div class="field"><label>Base rent (€)</label><input type="number" step="any" name="baseRent" /></div>
+          <div class="field"><label>Total rent (€)</label><input type="number" step="any" name="totalRent" /></div>
+          <div class="field"><label>Floor</label><input type="number" step="any" name="floor" /></div>
+          <div class="field"><label>Year built</label><input type="number" step="any" name="yearConstructed" /></div>
+          <div class="field"><label>Park spaces</label><input type="number" step="any" name="noParkSpaces" /></div>
+          <div class="field"><label>Number of floors</label><input type="number" step="any" name="numberOfFloors" /></div>
+          <div class="field"><label>Type of flat</label><select name="typeOfFlat"><option value="">(unknown)</option></select></div>
+          <div class="field"><label>Condition</label><select name="condition"><option value="">(unknown)</option></select></div>
+          <div class="field"><label>Interior quality</label><select name="interiorQual"><option value="">(unknown)</option></select></div>
+          <div class="field"><label>State (regio1)</label><select name="regio1"><option value="">(unknown)</option></select></div>
+          <div class="field"><label>City (regio2)</label><input list="regio2_list" name="regio2" placeholder="type to search…" /><datalist id="regio2_list"></datalist></div>
+          <div class="field checkbox"><input type="checkbox" id="lift_cellar" name="cellar" /><label for="lift_cellar">Has cellar</label></div>
+          <div class="field checkbox"><input type="checkbox" id="lift_garden" name="garden" /><label for="lift_garden">Has garden</label></div>
+        </div>
+        <button type="submit">Predict lift</button>
+      </form>
+      <div class="result" id="lift_result">—</div>
+      <details class="report" open id="lift_report">
+        <summary>Training report</summary>
+        <div id="lift_report_body"></div>
+      </details>
+    </div>
+
+    <!-- BASERENT -->
+    <div class="card">
+      <h2>Predicted base rent (EUR/month)</h2>
+      <div class="sub">XGBoost · test R² <span id="rent_r2">…</span> · MAE €<span id="rent_mae">…</span></div>
+      <form id="rent_form">
+        <div class="row">
+          <div class="field"><label>Living space (m²)</label><input type="number" step="any" name="livingSpace" /></div>
+          <div class="field"><label>Floor</label><input type="number" step="any" name="floor" /></div>
+          <div class="field"><label>Year built</label><input type="number" step="any" name="yearConstructed" /></div>
+          <div class="field checkbox"><input type="checkbox" id="rent_lift" name="lift" /><label for="rent_lift">Has elevator</label></div>
+          <div class="field"><label>Service charge (€)</label><input type="number" step="any" name="serviceCharge" /></div>
+          <div class="field"><label>Price trend</label><input type="number" step="any" name="pricetrend" /></div>
+          <div class="field"><label>Picture count</label><input type="number" step="1" name="picturecount" /></div>
+          <div class="field"><label>Facilities word count</label><input type="number" step="any" name="facilities_word_count" /></div>
+          <div class="field"><label>Number of rooms</label><input type="number" step="any" name="noRooms" /></div>
+          <div class="field"><label>Number of floors</label><input type="number" step="any" name="numberOfFloors" /></div>
+          <div class="field"><label>Interior quality</label><select name="interiorQual"><option value="">(unknown)</option></select></div>
+          <div class="field"><label>State (regio1)</label><select name="regio1"><option value="">(unknown)</option></select></div>
+          <div class="field"><label>City (regio2)</label><input list="regio2_list_rent" name="regio2" placeholder="type to search…" /><datalist id="regio2_list_rent"></datalist></div>
+          <div class="field checkbox"><input type="checkbox" id="rent_garden" name="garden" /><label for="rent_garden">Has garden</label></div>
+        </div>
+        <button type="submit">Predict base rent</button>
+      </form>
+      <div class="result" id="rent_result">—</div>
+      <details class="report" open id="rent_report">
+        <summary>Training report</summary>
+        <div id="rent_report_body"></div>
+      </details>
+    </div>
+  </div>
+
+  <div class="perf">Empty fields are sent as <code>null</code> and imputed by the pipeline (median for numerics).</div>
+</main>
+
+<script>
+let META = null;
+let SAMPLES = null;
+let CURRENT_EXAMPLE = null;
+
+const LIFT_NUMERIC_FIELDS = ["livingSpace","baseRent","totalRent","floor","yearConstructed","noParkSpaces","numberOfFloors"];
+const LIFT_CAT_FIELDS = ["typeOfFlat","condition","interiorQual","regio1","regio2"];
+const LIFT_BOOL_FIELDS = ["cellar","garden"];
+const RENT_NUMERIC_FIELDS = ["livingSpace","floor","yearConstructed","serviceCharge","pricetrend","picturecount","facilities_word_count","noRooms","numberOfFloors"];
+const RENT_CAT_FIELDS = ["interiorQual","regio1","regio2"];
+const RENT_BOOL_FIELDS = ["lift","garden"];
+
+function fillSelectOptions(selectEl, values) {
+  for (const v of values) {
+    const opt = document.createElement("option");
+    opt.value = v;
+    opt.textContent = v;
+    selectEl.appendChild(opt);
+  }
+}
+
+function fillDatalist(datalistEl, values) {
+  if (!datalistEl) return;
+  for (const v of values) {
+    const opt = document.createElement("option");
+    opt.value = v;
+    datalistEl.appendChild(opt);
+  }
+}
+
+function setPlaceholders(form, fields, ranges) {
+  for (const f of fields) {
+    const el = form.querySelector(`[name="${f}"]`);
+    if (el && ranges[f] && ranges[f].median != null) {
+      el.placeholder = `≈ ${Number(ranges[f].median).toFixed(2)}`;
+    }
+  }
+}
+
+async function init() {
+  const [meta, samples] = await Promise.all([
+    fetch("/metadata").then(r => r.json()),
+    fetch("/static/sample_records.json").then(r => r.json()),
+  ]);
+  META = meta;
+  SAMPLES = samples.records;
+
+  document.getElementById("lift_acc").textContent = (meta.lift.test_accuracy * 100).toFixed(1) + "%";
+  document.getElementById("rent_r2").textContent = meta.baserent.test_r2.toFixed(3);
+  document.getElementById("rent_mae").textContent = Math.round(meta.baserent.test_mae);
+
+  renderLiftReport(meta.lift);
+  renderRentReport(meta.baserent);
+
+  const liftForm = document.getElementById("lift_form");
+  const liftVocab = meta.lift.categorical_vocab || {};
+  fillSelectOptions(liftForm.querySelector('[name="typeOfFlat"]'), liftVocab.typeOfFlat || []);
+  fillSelectOptions(liftForm.querySelector('[name="condition"]'), liftVocab.condition || []);
+  fillSelectOptions(liftForm.querySelector('[name="interiorQual"]'), liftVocab.interiorQual || []);
+  fillSelectOptions(liftForm.querySelector('[name="regio1"]'), liftVocab.regio1 || []);
+  fillDatalist(document.getElementById("regio2_list"), liftVocab.regio2 || []);
+  setPlaceholders(liftForm, LIFT_NUMERIC_FIELDS, meta.lift.numeric_ranges || {});
+
+  const rentForm = document.getElementById("rent_form");
+  const rentVocab = meta.baserent.categorical_vocab || {};
+  fillSelectOptions(rentForm.querySelector('[name="interiorQual"]'), rentVocab.interiorQual || []);
+  fillSelectOptions(rentForm.querySelector('[name="regio1"]'), rentVocab.regio1 || []);
+  fillDatalist(document.getElementById("regio2_list_rent"), rentVocab.regio2 || []);
+  setPlaceholders(rentForm, RENT_NUMERIC_FIELDS, meta.baserent.numeric_ranges || {});
+
+  const picker = document.getElementById("example_picker");
+  SAMPLES.forEach((rec, i) => {
+    const opt = document.createElement("option");
+    opt.value = String(i);
+    const ls = rec.lift_features.livingSpace;
+    const br = rec.baserent_actual;
+    opt.textContent = `Example #${i + 1} — ${ls != null ? ls + "m², " : ""}${Math.round(br)}€/mo, lift=${rec.lift_actual ? "yes" : "no"}`;
+    picker.appendChild(opt);
+  });
+  picker.addEventListener("change", onPickExample);
+
+  liftForm.addEventListener("submit", onSubmitLift);
+  rentForm.addEventListener("submit", onSubmitRent);
+}
+
+function setFormValues(form, values) {
+  for (const [k, v] of Object.entries(values)) {
+    const el = form.querySelector(`[name="${k}"]`);
+    if (!el) continue;
+    if (el.type === "checkbox") {
+      el.checked = v === true;
+    } else if (v == null) {
+      el.value = "";
+    } else {
+      el.value = v;
+    }
+  }
+}
+
+function onPickExample(e) {
+  const idx = e.target.value;
+  if (idx === "") {
+    CURRENT_EXAMPLE = null;
+    document.getElementById("actuals_summary").textContent = "";
+    return;
+  }
+  CURRENT_EXAMPLE = SAMPLES[parseInt(idx, 10)];
+  setFormValues(document.getElementById("lift_form"), CURRENT_EXAMPLE.lift_features);
+  setFormValues(document.getElementById("rent_form"), CURRENT_EXAMPLE.baserent_features);
+  const a = CURRENT_EXAMPLE;
+  document.getElementById("actuals_summary").textContent =
+    `Actual lift: ${a.lift_actual ? "yes" : "no"} · actual base rent: ${a.baserent_actual}€`;
+}
+
+function readForm(form, numericFields, boolFields, catFields = []) {
+  const out = {};
+  for (const f of numericFields) {
+    const el = form.querySelector(`[name="${f}"]`);
+    const v = el.value.trim();
+    out[f] = v === "" ? null : Number(v);
+  }
+  for (const f of boolFields) {
+    const el = form.querySelector(`[name="${f}"]`);
+    out[f] = el.checked ? true : false;
+  }
+  for (const f of catFields) {
+    const el = form.querySelector(`[name="${f}"]`);
+    out[f] = el.value === "" ? null : el.value;
+  }
+  return out;
+}
+
+async function onSubmitLift(e) {
+  e.preventDefault();
+  const payload = readForm(e.target, LIFT_NUMERIC_FIELDS, LIFT_BOOL_FIELDS, LIFT_CAT_FIELDS);
+  const r = await fetch("/predict_lift", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  }).then(x => x.json());
+  const box = document.getElementById("lift_result");
+  let html = `<div class="pred">${r.prediction === 1 ? "Has elevator ✓" : "No elevator ✗"}</div>`;
+  html += `<div class="actual">P(lift)=${(r.probability_lift * 100).toFixed(1)}%</div>`;
+  if (CURRENT_EXAMPLE) {
+    const ok = CURRENT_EXAMPLE.lift_actual === r.prediction;
+    html += `<div class="actual ${ok ? 'good' : 'bad'}">Actual: ${CURRENT_EXAMPLE.lift_actual ? "has elevator" : "no elevator"} · ${ok ? "✓ correct" : "✗ wrong"}</div>`;
+  }
+  box.innerHTML = html;
+}
+
+async function onSubmitRent(e) {
+  e.preventDefault();
+  const payload = readForm(e.target, RENT_NUMERIC_FIELDS, RENT_BOOL_FIELDS, RENT_CAT_FIELDS);
+  const r = await fetch("/predict_baserent", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  }).then(x => x.json());
+  const box = document.getElementById("rent_result");
+  let html = `<div class="pred">${r.predicted_base_rent_eur.toFixed(2)} €/month</div>`;
+  if (CURRENT_EXAMPLE) {
+    const diff = r.predicted_base_rent_eur - CURRENT_EXAMPLE.baserent_actual;
+    const within = Math.abs(diff) <= 200;
+    const sign = diff >= 0 ? "+" : "";
+    html += `<div class="actual ${within ? 'good' : 'bad'}">Actual: ${CURRENT_EXAMPLE.baserent_actual.toFixed(2)} € · diff ${sign}${diff.toFixed(2)} € · ${within ? "within ±200€" : "off by more than 200€"}</div>`;
+  }
+  box.innerHTML = html;
+}
+
+function renderLiftReport(m) {
+  const body = document.getElementById("lift_report_body");
+  const cm = m.confusion_matrix || [[0,0],[0,0]];
+  const rep = m.classification_report || {};
+  const c0 = rep["0"] || {}, c1 = rep["1"] || {};
+  const macro = rep["macro avg"] || {}, weighted = rep["weighted avg"] || {};
+  body.innerHTML = `
+    <div class="metrics-grid">
+      <span class="k">Train accuracy</span><span class="v">${(m.train_accuracy*100).toFixed(2)}%</span>
+      <span class="k">Test accuracy</span><span class="v">${(m.test_accuracy*100).toFixed(2)}%</span>
+      <span class="k">Trained rows</span><span class="v">${m.trained_rows.toLocaleString()}</span>
+      <span class="k">Test rows</span><span class="v">${m.test_rows.toLocaleString()}</span>
+    </div>
+    <div style="color:var(--muted);font-size:12px;margin-top:14px;">Confusion matrix (rows = actual, cols = predicted)</div>
+    <table class="cm">
+      <tr><th></th><th>pred 0 (no lift)</th><th>pred 1 (lift)</th></tr>
+      <tr><th>actual 0</th><td class="diag">${cm[0][0]}</td><td class="off">${cm[0][1]}</td></tr>
+      <tr><th>actual 1</th><td class="off">${cm[1][0]}</td><td class="diag">${cm[1][1]}</td></tr>
+    </table>
+    <div style="color:var(--muted);font-size:12px;margin-top:14px;">Classification report (test set)</div>
+    <table class="report">
+      <thead><tr><th></th><th>precision</th><th>recall</th><th>f1</th><th>support</th></tr></thead>
+      <tbody>
+        <tr><td>class 0 (no lift)</td><td>${c0.precision?.toFixed(3) ?? "-"}</td><td>${c0.recall?.toFixed(3) ?? "-"}</td><td>${c0["f1-score"]?.toFixed(3) ?? "-"}</td><td>${c0.support ?? "-"}</td></tr>
+        <tr><td>class 1 (lift)</td><td>${c1.precision?.toFixed(3) ?? "-"}</td><td>${c1.recall?.toFixed(3) ?? "-"}</td><td>${c1["f1-score"]?.toFixed(3) ?? "-"}</td><td>${c1.support ?? "-"}</td></tr>
+        <tr><td>macro avg</td><td>${macro.precision?.toFixed(3) ?? "-"}</td><td>${macro.recall?.toFixed(3) ?? "-"}</td><td>${macro["f1-score"]?.toFixed(3) ?? "-"}</td><td>${macro.support ?? "-"}</td></tr>
+        <tr><td>weighted avg</td><td>${weighted.precision?.toFixed(3) ?? "-"}</td><td>${weighted.recall?.toFixed(3) ?? "-"}</td><td>${weighted["f1-score"]?.toFixed(3) ?? "-"}</td><td>${weighted.support ?? "-"}</td></tr>
+      </tbody>
+    </table>
+    <div style="color:var(--muted);font-size:12px;margin-top:12px;">
+      Notebook reported: train acc ≈ 0.854, test acc ≈ 0.851. Production gap is from removing 3 leakage sources (KNNImputer fit on test, MinMax-scaled target, LabelEncoder on full set).
+    </div>
+  `;
+}
+
+function renderRentReport(m) {
+  const body = document.getElementById("rent_report_body");
+  body.innerHTML = `
+    <div class="metrics-grid">
+      <span class="k">Train R²</span><span class="v">${m.train_r2.toFixed(4)}</span>
+      <span class="k">Test R²</span><span class="v">${m.test_r2.toFixed(4)}</span>
+      <span class="k">Train MAE</span><span class="v">€${m.train_mae.toFixed(2)}</span>
+      <span class="k">Test MAE</span><span class="v">€${m.test_mae.toFixed(2)}</span>
+      <span class="k">Train MSE</span><span class="v">${Math.round(m.train_mse).toLocaleString()}</span>
+      <span class="k">Test MSE</span><span class="v">${Math.round(m.test_mse).toLocaleString()}</span>
+      <span class="k">5-fold CV R² (subsample ${m.cv_subsample_size?.toLocaleString() ?? "?"})</span><span class="v">${m.cv_r2_mean.toFixed(4)} ± ${m.cv_r2_std.toFixed(4)}</span>
+      <span class="k">Trained rows</span><span class="v">${m.trained_rows.toLocaleString()}</span>
+      <span class="k">Test rows</span><span class="v">${m.test_rows.toLocaleString()}</span>
+    </div>
+    <div style="color:var(--muted);font-size:12px;margin-top:14px;">
+      Notebook reported: train R² ≈ 0.739, test R² ≈ 0.722 (on a MinMax-scaled target). Our R² matches because R² is scale-invariant; our MAE is in raw EUR (notebook's was on a [0,1] target, not directly comparable).
+    </div>
+  `;
+}
+
+init();
+</script>
+</body>
+</html>
